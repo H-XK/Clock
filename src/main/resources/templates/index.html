@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#0b0c0f">
+    <title>简约时钟</title>
+    <link rel="stylesheet" th:href="@{/css/clock.css}">
+</head>
+<body data-style="minimal">
+
+    <main class="views">
+
+        <section class="view view--minimal">
+            <div class="digital">
+                <div class="date" id="dateLine">—</div>
+                <div class="time">
+                    <span id="timeHours">00</span>
+                    <span class="colon">:</span>
+                    <span id="timeMinutes">00</span>
+                    <span class="seconds" id="timeSeconds">00</span>
+                </div>
+            </div>
+            <div class="analog" aria-hidden="true">
+                <div class="dial">
+                    <div class="tick tick--12"></div>
+                    <div class="tick tick--3"></div>
+                    <div class="tick tick--6"></div>
+                    <div class="tick tick--9"></div>
+                    <div class="hand hand--hour" id="handHour"></div>
+                    <div class="hand hand--minute" id="handMinute"></div>
+                    <div class="hand hand--second" id="handSecond"></div>
+                    <div class="hub"></div>
+                </div>
+            </div>
+        </section>
+
+        <section class="view view--flip">
+            <div class="flip-date" id="flipDate">—</div>
+            <div class="flip-clock" id="flipClock"></div>
+        </section>
+
+        <section class="view view--cartoon">
+            <div class="cartoon-date" id="cartoonDate">—</div>
+            <div class="cartoon-clock" id="cartoonClock"></div>
+        </section>
+
+        <section class="view view--digital">
+            <div class="seg-date" id="segDate">—</div>
+            <div class="seg-clock" id="segClock"></div>
+        </section>
+
+        <section class="view view--retro">
+            <div class="retro-date" id="retroDate">—</div>
+            <div class="flip-clock flip-clock--retro" id="retroClock"></div>
+        </section>
+
+    </main>
+
+    <footer class="controls">
+        <p class="hint">轻触时钟切换 12 / 24 小时制</p>
+        <nav class="style-bar">
+            <button class="style-btn is-active" data-style="minimal">简约</button>
+            <button class="style-btn" data-style="flip">翻页</button>
+            <button class="style-btn" data-style="cartoon">卡通</button>
+            <button class="style-btn" data-style="digital">数字</button>
+            <button class="style-btn" data-style="retro">复古</button>
+        </nav>
+    </footer>
+
+    <script th:src="@{/js/clock.js}"></script>
+</body>
+</html>
