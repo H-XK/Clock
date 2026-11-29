@@ -88,8 +88,16 @@ body[data-style="retro"] .view--retro {
     font-size: 12px;
     color: var(--muted);
     letter-spacing: 0.2em;
-    opacity: 0.6;
     text-align: center;
+    /* 默认隐藏，双击打开设置菜单时随菜单一起淡入 */
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.3s ease, visibility 0.3s ease;
+}
+
+body.menu-open .hint {
+    opacity: 0.6;
+    visibility: visible;
 }
 
 .menu__styles {

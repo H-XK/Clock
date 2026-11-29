@@ -405,11 +405,13 @@
     function openMenu() {
         menu.classList.add("is-open");
         menu.setAttribute("aria-hidden", "false");
+        document.body.classList.add("menu-open");
     }
 
     function closeMenu() {
         menu.classList.remove("is-open");
         menu.setAttribute("aria-hidden", "true");
+        document.body.classList.remove("menu-open");
     }
 
     // 单击 / 双击冲突处理：单击切换 12/24 小时制，双击打开设置菜单。
