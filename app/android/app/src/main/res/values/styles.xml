@@ -9,14 +9,22 @@
         <item name="colorAccent">@color/colorAccent</item>
     </style>
 
+    <!-- 主界面主题：深色窗口背景 + 透明状态栏，避免沉浸式全屏时顶端透出白板 -->
     <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
-        <item name="android:background">@null</item>
+        <item name="android:windowBackground">#0b0c0f</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
     </style>
 
-
+    <!-- 启动页主题：深色启动背景 + 应用图标，结束后切换回主界面主题 -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
-        <item name="android:background">@drawable/splash</item>
+        <item name="android:windowBackground">#0b0c0f</item>
+        <item name="windowSplashScreenBackground">#0b0c0f</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
     </style>
 </resources>
