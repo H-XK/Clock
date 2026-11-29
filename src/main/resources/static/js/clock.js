@@ -333,6 +333,8 @@
         window.requestAnimationFrame(tick);
     }
 
+    var STYLE_ORDER = ["minimal", "flip", "cartoon", "digital", "retro"];
+
     function setStyle(name) {
         document.body.setAttribute("data-style", name);
         var btns = document.querySelectorAll(".style-btn");
@@ -340,8 +342,17 @@
             btns[i].classList.toggle("is-active", btns[i].getAttribute("data-style") === name);
         }
         syncColorsToStyle(name);
-        closeMenu();
         render();
+    }
+
+    function switchStyle(dir) {
+        var cur = document.body.getAttribute("data-style");
+        var idx = STYLE_ORDER.indexOf(cur);
+        if (idx === -1) {
+            idx = 0;
+        }
+        var next = (idx + dir + STYLE_ORDER.length) % STYLE_ORDER.length;
+        setStyle(STYLE_ORDER[next]);
     }
 
     var styleBtns = document.querySelectorAll(".style-btn");
@@ -437,6 +448,49 @@
             clickTimer = null;
             lastTapTime = 0;
         }, DOUBLE_TAP_MS);
+    });
+
+    // 左右滑动切换样式：在钟面区域水平滑动，切换上一个/下一个主题。
+    // 用 Pointer Events 统一处理触摸与鼠标，配合 .views 上的 touch-action: pan-y，
+    // 避免浏览器把横向手势当成滚动吞掉导致滑动失灵。
+    var swipeStartX = 0;
+    var swipeStartY = 0;
+    var swipeActive = false;
+    var SWIPE_MIN_DIST = 60;
+
+    views.addEventListener("pointerdown", function (e) {
+        if (menu.classList.contains("is-open")) {
+            return;
+        }
+        // 鼠标只响应左键拖动
+        if (e.pointerType === "mouse" && e.button !== 0) {
+            return;
+        }
+        swipeStartX = e.clientX;
+        swipeStartY = e.clientY;
+        swipeActive = true;
+        if (views.setPointerCapture) {
+            views.setPointerCapture(e.pointerId);
+        }
+    });
+
+    views.addEventListener("pointerup", function (e) {
+        if (!swipeActive || menu.classList.contains("is-open")) {
+            swipeActive = false;
+            return;
+        }
+        swipeActive = false;
+        var dx = e.clientX - swipeStartX;
+        var dy = e.clientY - swipeStartY;
+        // 距离不足或更偏向竖直方向时，视为滚动而非滑动切换
+        if (Math.abs(dx) < SWIPE_MIN_DIST || Math.abs(dx) <= Math.abs(dy)) {
+            return;
+        }
+        switchStyle(dx < 0 ? 1 : -1);
+    });
+
+    views.addEventListener("pointercancel", function () {
+        swipeActive = false;
     });
 
     menuClose.addEventListener("click", closeMenu);

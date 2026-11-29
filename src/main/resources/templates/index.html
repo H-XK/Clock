@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
     <meta name="theme-color" content="#0b0c0f">
+    <meta name="color-scheme" content="dark">
     <title>简约时钟</title>
     <link rel="stylesheet" th:href="@{/css/clock.css}">
 </head>
@@ -58,14 +59,7 @@
     </main>
 
     <footer class="controls">
-        <p class="hint">单击切换 12 / 24 小时制 · 双击打开设置</p>
-        <nav class="style-bar">
-            <button class="style-btn is-active" data-style="minimal">简约</button>
-            <button class="style-btn" data-style="flip">翻页</button>
-            <button class="style-btn" data-style="cartoon">卡通</button>
-            <button class="style-btn" data-style="digital">数字</button>
-            <button class="style-btn" data-style="retro">复古</button>
-        </nav>
+        <p class="hint">左右滑动切换样式 · 单击切换 12 / 24 小时制 · 双击打开设置</p>
     </footer>
 
     <aside class="menu" id="settingsMenu" aria-hidden="true">
@@ -74,6 +68,16 @@
             <button class="menu__close" id="menuClose" aria-label="关闭设置">×</button>
         </header>
         <div class="menu__body">
+            <section class="menu__section">
+                <span class="menu__label">样式</span>
+                <div class="menu__styles">
+                    <button class="style-btn is-active" data-style="minimal">简约</button>
+                    <button class="style-btn" data-style="flip">翻页</button>
+                    <button class="style-btn" data-style="cartoon">卡通</button>
+                    <button class="style-btn" data-style="digital">数字</button>
+                    <button class="style-btn" data-style="retro">复古</button>
+                </div>
+            </section>
             <section class="menu__section">
                 <label class="menu__label" for="sizeRange">时间大小</label>
                 <div class="menu__range">

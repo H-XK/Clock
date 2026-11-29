@@ -1,4 +1,6 @@
 :root {
+    /* 深色配色方案：让浏览器默认画布/滚动条等保持深色，避免主题切换时露出白底 */
+    color-scheme: dark;
     --bg: #0b0c0f;
     --fg: #f2f3f5;
     --muted: #6b7079;
@@ -16,6 +18,10 @@
 html,
 body {
     height: 100%;
+    /* 深色兜底背景：主题切换瞬间 body 背景若出现透明，也不会露出白色 */
+    background: #0b0c0f;
+    /* 禁用双击缩放，消除 iOS 上 click 事件的约 300ms 延迟，保证单击/双击检测可靠 */
+    touch-action: manipulation;
 }
 
 body {
@@ -31,7 +37,6 @@ body {
     -webkit-tap-highlight-color: transparent;
     user-select: none;
     cursor: default;
-    transition: background 0.5s ease;
 }
 
 .views {
@@ -40,6 +45,10 @@ body {
     display: flex;
     align-items: center;
     justify-content: center;
+    /* 让 iOS 把该区域识别为可点击，确保单击/双击事件能可靠触发 */
+    cursor: pointer;
+    /* 只允许竖向滚动，横向手势交给 JS 处理，避免浏览器把左右滑动当成滚动吞掉 */
+    touch-action: pan-y;
 }
 
 .view {
@@ -83,29 +92,25 @@ body[data-style="retro"] .view--retro {
     text-align: center;
 }
 
-.style-bar {
+.menu__styles {
     display: flex;
-    gap: 6px;
-    padding: 6px;
-    border-radius: 999px;
-    background: rgba(18, 20, 26, 0.72);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    flex-wrap: wrap;
+    gap: 8px;
 }
 
 .style-btn {
-    border: none;
-    background: transparent;
+    flex: 1 1 40%;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.04);
     color: #9aa0aa;
-    padding: 9px 18px;
-    border-radius: 999px;
+    padding: 10px 12px;
+    border-radius: 10px;
     font-size: 14px;
     font-family: inherit;
     letter-spacing: 0.12em;
+    text-align: center;
     cursor: pointer;
-    transition: color 0.2s, background 0.2s;
+    transition: color 0.2s, background 0.2s, border-color 0.2s;
 }
 
 .style-btn:hover {
@@ -115,6 +120,7 @@ body[data-style="retro"] .view--retro {
 .style-btn.is-active {
     background: #2a2e38;
     color: #fff;
+    border-color: rgba(255, 255, 255, 0.24);
 }
 
 /* ---------- 简约式 ---------- */
