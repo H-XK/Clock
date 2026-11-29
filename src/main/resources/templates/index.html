@@ -58,7 +58,7 @@
     </main>
 
     <footer class="controls">
-        <p class="hint">轻触时钟切换 12 / 24 小时制</p>
+        <p class="hint">单击切换 12 / 24 小时制 · 双击打开设置</p>
         <nav class="style-bar">
             <button class="style-btn is-active" data-style="minimal">简约</button>
             <button class="style-btn" data-style="flip">翻页</button>
@@ -67,6 +67,38 @@
             <button class="style-btn" data-style="retro">复古</button>
         </nav>
     </footer>
+
+    <aside class="menu" id="settingsMenu" aria-hidden="true">
+        <header class="menu__header">
+            <span class="menu__title">设置</span>
+            <button class="menu__close" id="menuClose" aria-label="关闭设置">×</button>
+        </header>
+        <div class="menu__body">
+            <section class="menu__section">
+                <label class="menu__label" for="sizeRange">时间大小</label>
+                <div class="menu__range">
+                    <input type="range" id="sizeRange" min="0.5" max="1.5" step="0.05" value="1">
+                    <output class="menu__value" id="sizeValue">100%</output>
+                </div>
+            </section>
+            <section class="menu__section">
+                <span class="menu__label">颜色</span>
+                <label class="menu__row">
+                    <span>背景</span>
+                    <input type="color" id="bgColor" value="#000000">
+                </label>
+                <label class="menu__row">
+                    <span>数字卡片底色</span>
+                    <input type="color" id="cardColor" value="#2b2d30">
+                </label>
+                <label class="menu__row">
+                    <span>数字颜色</span>
+                    <input type="color" id="digitColor" value="#ffffff">
+                </label>
+            </section>
+            <button class="menu__reset" id="resetSettings">恢复默认</button>
+        </div>
+    </aside>
 
     <script th:src="@{/js/clock.js}"></script>
 </body>

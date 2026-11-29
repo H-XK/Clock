@@ -57,63 +57,65 @@
     };
 
     // ---------- 翻页卡片 ----------
+    // 经典翻页钟结构：静态上下半片 + 一片双面翻板。
+    // 翻板正面显示旧值上半片，背面显示新值下半片，绕中缝轴整体翻 180°：
+    // 正面翻下露出静态上半片（新值），背面落地后显示下半片（新值）。
+    var FLIP_MS = 400;  // 与 CSS 中 .is-flipping 的 transition 时长保持一致
+
     function createFlipCard() {
         var root = document.createElement("div");
         root.className = "flip-card";
 
-        var topHalf = document.createElement("div");
-        topHalf.className = "flip-card__half flip-card__top";
-        var bottomHalf = document.createElement("div");
-        bottomHalf.className = "flip-card__half flip-card__bottom";
-        var flipHalf = document.createElement("div");
-        flipHalf.className = "flip-card__half flip-card__flip";
+        function makeHalf(className) {
+            var el = document.createElement("div");
+            el.className = className;
+            var num = document.createElement("span");
+            num.className = "flip-card__num";
+            el.appendChild(num);
+            root.appendChild(el);
+            return el;
+        }
 
-        var topNum = document.createElement("span");
-        topNum.className = "flip-card__num";
-        var bottomNum = document.createElement("span");
-        bottomNum.className = "flip-card__num";
-        var flipNum = document.createElement("span");
-        flipNum.className = "flip-card__num";
+        var topEl = makeHalf("flip-card__half flip-card__top");
+        var bottomEl = makeHalf("flip-card__half flip-card__bottom");
 
-        topHalf.appendChild(topNum);
-        bottomHalf.appendChild(bottomNum);
-        flipHalf.appendChild(flipNum);
-
-        root.appendChild(topHalf);
-        root.appendChild(bottomHalf);
-        root.appendChild(flipHalf);
+        var flapEl = document.createElement("div");
+        flapEl.className = "flip-card__flap";
+        var frontEl = document.createElement("div");
+        frontEl.className = "flip-card__face flip-card__face--front";
+        var backEl = document.createElement("div");
+        backEl.className = "flip-card__face flip-card__face--back";
+        var frontNum = document.createElement("span");
+        frontNum.className = "flip-card__num";
+        var backNum = document.createElement("span");
+        backNum.className = "flip-card__num";
+        frontEl.appendChild(frontNum);
+        backEl.appendChild(backNum);
+        flapEl.appendChild(frontEl);
+        flapEl.appendChild(backEl);
+        root.appendChild(flapEl);
 
         var card = {
             root: root,
-            top: topNum,
-            bottom: bottomNum,
-            flip: flipNum,
+            top: topEl.firstChild,
+            bottom: bottomEl.firstChild,
+            front: frontNum,
+            back: backNum,
             value: null,
             busy: false
         };
 
-        var bottomTimer = null;
         var finishTimer = null;
 
-        function clearTimers() {
-            if (bottomTimer !== null) {
-                window.clearTimeout(bottomTimer);
-                bottomTimer = null;
-            }
+        // 动画结束：翻板复位到初始姿态，正面与背面均显示当前值
+        function settle() {
             if (finishTimer !== null) {
                 window.clearTimeout(finishTimer);
                 finishTimer = null;
             }
-        }
-
-        function endFlip() {
-            flipHalf.removeEventListener("transitionend", endFlip);
-            if (finishTimer !== null) {
-                window.clearTimeout(finishTimer);
-                finishTimer = null;
-            }
-            flipHalf.classList.remove("is-flipping");
-            card.flip.textContent = card.value;
+            flapEl.classList.remove("is-flipping");
+            card.front.textContent = card.value;
+            card.back.textContent = card.value;
             card.busy = false;
         }
 
@@ -126,34 +128,31 @@
                 card.value = v;
                 card.top.textContent = v;
                 card.bottom.textContent = v;
-                card.flip.textContent = v;
+                card.front.textContent = v;
+                card.back.textContent = v;
                 return;
             }
             if (card.busy) {
-                flipHalf.removeEventListener("transitionend", endFlip);
-                flipHalf.classList.remove("is-flipping");
-                clearTimers();
+                settle();
             }
             var oldVal = card.value;
             card.value = v;
             card.busy = true;
 
-            card.flip.textContent = oldVal;
-            flipHalf.classList.remove("is-flipping");
-            void flipHalf.offsetWidth;
+            // 静态下半片立即显示新值，静态上半片等翻板翻起后露出
             card.top.textContent = v;
-            card.bottom.textContent = oldVal;
-            flipHalf.addEventListener("transitionend", endFlip);
-            flipHalf.classList.add("is-flipping");
+            card.bottom.textContent = v;
 
-            bottomTimer = window.setTimeout(function () {
-                card.bottom.textContent = v;
-                bottomTimer = null;
-            }, 250);
+            // 翻板正面 = 旧值上半片，背面 = 新值下半片
+            card.front.textContent = oldVal;
+            card.back.textContent = v;
 
-            // 兜底：视图隐藏（display:none）或动画被禁用时 transitionend 不会触发，
-            // 用定时器确保翻页动画一定结束，避免卡片卡在半翻转状态。
-            finishTimer = window.setTimeout(endFlip, 700);
+            // 复位并强制回流，确保动画重新触发
+            flapEl.classList.remove("is-flipping");
+            void flapEl.offsetWidth;
+            flapEl.classList.add("is-flipping");
+
+            finishTimer = window.setTimeout(settle, FLIP_MS + 60);
         };
 
         return card;
@@ -340,6 +339,8 @@
         for (var i = 0; i < btns.length; i++) {
             btns[i].classList.toggle("is-active", btns[i].getAttribute("data-style") === name);
         }
+        syncColorsToStyle(name);
+        closeMenu();
         render();
     }
 
@@ -350,14 +351,129 @@
         });
     }
 
-    document.querySelector(".views").addEventListener("click", function () {
-        use24h = !use24h;
-        render();
+    // ---------- 设置菜单 ----------
+    var STYLE_DEFAULTS = {
+        minimal: { bg: "#0b0c0f", card: "#2b2d30", fg: "#f2f3f5" },
+        flip: { bg: "#000000", card: "#2b2d30", fg: "#ffffff" },
+        cartoon: { bg: "#ffd6e0", card: "#ff6b6b", fg: "#ffffff" },
+        digital: { bg: "#040608", card: "#15222b", fg: "#3be08a" },
+        retro: { bg: "#20130a", card: "#f8eeda", fg: "#2b1d10" }
+    };
+
+    var menu = document.getElementById("settingsMenu");
+    var sizeRange = document.getElementById("sizeRange");
+    var sizeValue = document.getElementById("sizeValue");
+    var bgColor = document.getElementById("bgColor");
+    var cardColor = document.getElementById("cardColor");
+    var digitColor = document.getElementById("digitColor");
+    var menuClose = document.getElementById("menuClose");
+    var resetBtn = document.getElementById("resetSettings");
+
+    function applyScale(v) {
+        document.documentElement.style.setProperty("--scale", v);
+    }
+
+    function applyColor(prop, val) {
+        document.documentElement.style.setProperty(prop, val);
+    }
+
+    function clearColors() {
+        document.documentElement.style.removeProperty("--app-bg");
+        document.documentElement.style.removeProperty("--app-card");
+        document.documentElement.style.removeProperty("--app-fg");
+    }
+
+    function syncColorsToStyle(name) {
+        var d = STYLE_DEFAULTS[name] || STYLE_DEFAULTS.minimal;
+        bgColor.value = d.bg;
+        cardColor.value = d.card;
+        digitColor.value = d.fg;
+        clearColors();
+    }
+
+    function openMenu() {
+        menu.classList.add("is-open");
+        menu.setAttribute("aria-hidden", "false");
+    }
+
+    function closeMenu() {
+        menu.classList.remove("is-open");
+        menu.setAttribute("aria-hidden", "true");
+    }
+
+    // 单击 / 双击冲突处理：单击切换 12/24 小时制，双击打开设置菜单。
+    // 通过时间戳自定义双击检测，避免依赖浏览器的 dblclick 事件与单击定时器之间的竞态。
+    var clickTimer = null;
+    var lastTapTime = 0;
+    var DOUBLE_TAP_MS = 350;
+    var views = document.querySelector(".views");
+
+    views.addEventListener("click", function () {
+        // 菜单已打开时，点击时钟区域仅关闭菜单，不切换 12/24 小时制
+        if (menu.classList.contains("is-open")) {
+            closeMenu();
+            return;
+        }
+
+        var now = Date.now();
+        if (lastTapTime && now - lastTapTime < DOUBLE_TAP_MS) {
+            // 双击：取消待执行的单击切换，打开设置菜单
+            if (clickTimer !== null) {
+                window.clearTimeout(clickTimer);
+                clickTimer = null;
+            }
+            lastTapTime = 0;
+            openMenu();
+            return;
+        }
+
+        lastTapTime = now;
+        if (clickTimer !== null) {
+            window.clearTimeout(clickTimer);
+        }
+        clickTimer = window.setTimeout(function () {
+            use24h = !use24h;
+            render();
+            clickTimer = null;
+            lastTapTime = 0;
+        }, DOUBLE_TAP_MS);
+    });
+
+    menuClose.addEventListener("click", closeMenu);
+
+    sizeRange.addEventListener("input", function () {
+        var v = parseFloat(sizeRange.value);
+        applyScale(v);
+        sizeValue.textContent = Math.round(v * 100) + "%";
+    });
+
+    bgColor.addEventListener("input", function () {
+        applyColor("--app-bg", bgColor.value);
+    });
+
+    cardColor.addEventListener("input", function () {
+        applyColor("--app-card", cardColor.value);
+    });
+
+    digitColor.addEventListener("input", function () {
+        applyColor("--app-fg", digitColor.value);
+    });
+
+    resetBtn.addEventListener("click", function () {
+        sizeRange.value = "1";
+        applyScale(1);
+        sizeValue.textContent = "100%";
+        syncColorsToStyle(document.body.getAttribute("data-style"));
     });
 
     buildFlip();
     buildCartoon();
     buildSeg();
     buildRetro();
+
+    // 初始同步当前样式的颜色与默认大小
+    syncColorsToStyle(document.body.getAttribute("data-style"));
+    applyScale(1);
+
     window.requestAnimationFrame(tick);
 })();
