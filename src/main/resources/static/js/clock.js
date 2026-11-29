@@ -569,7 +569,9 @@
     }
 
     function closeTool() {
-        var open = document.querySelectorAll(".tool.is-open");
+        // 排除响铃层：闹钟响铃未停止前不能被其它工具打开操作关闭，
+        // 否则响铃面板消失但提示音仍在循环，用户将无法找到“停止”按钮。
+        var open = document.querySelectorAll(".tool.is-open:not(#alarmRing)");
         for (var i = 0; i < open.length; i++) {
             open[i].classList.remove("is-open");
             open[i].setAttribute("aria-hidden", "true");
