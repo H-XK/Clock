@@ -1,0 +1,8 @@
+{
+  "appId": "com.ck.clock",
+  "appName": "简约时钟",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}

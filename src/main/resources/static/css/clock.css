@@ -916,10 +916,6 @@ body[data-style="retro"] .tc-view--retro {
     cursor: default;
 }
 
-.tc.is-locked {
-    opacity: 0.55;
-}
-
 .tc.is-done {
     animation: ring-flash 0.6s ease-in-out infinite;
 }

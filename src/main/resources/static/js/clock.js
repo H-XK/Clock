@@ -4,8 +4,8 @@
     var use24h = true;
     var weekdays = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
 
-    function pad(n) {
-        return String(n).padStart(2, "0");
+    function pad(n, len) {
+        return String(n).padStart(len || 2, "0");
     }
 
     var NS = "http://www.w3.org/2000/svg";
@@ -274,6 +274,14 @@
         var ss = pad(s);
         var chars = [hh.charAt(0), hh.charAt(1), mm.charAt(0), mm.charAt(1), ss.charAt(0), ss.charAt(1)];
 
+        // 每秒时间数字变化时播放当前主题对应的音效（仅主界面、无工具面板打开时）
+        if (s !== lastTickSecond) {
+            lastTickSecond = s;
+            if (!isAnyToolOpen()) {
+                playThemeSound(document.body.getAttribute("data-style"));
+            }
+        }
+
         var dateStr = now.getFullYear() + "年" + pad(now.getMonth() + 1) + "月" +
             pad(now.getDate()) + "日 " + weekdays[now.getDay()];
 
@@ -422,6 +430,11 @@
     var views = document.querySelector(".views");
 
     views.addEventListener("click", function () {
+        // 滑动切换主题后，浏览器会补发一次 click，这里将其吞掉，避免误切换 12/24 小时制
+        if (suppressClick) {
+            suppressClick = false;
+            return;
+        }
         // 菜单已打开时，点击时钟区域仅关闭菜单，不切换 12/24 小时制
         if (menu.classList.contains("is-open")) {
             closeMenu();
@@ -459,8 +472,10 @@
     var swipeStartY = 0;
     var swipeActive = false;
     var SWIPE_MIN_DIST = 60;
+    var suppressClick = false;
 
     views.addEventListener("pointerdown", function (e) {
+        suppressClick = false;
         if (menu.classList.contains("is-open")) {
             return;
         }
@@ -488,6 +503,7 @@
         if (Math.abs(dx) < SWIPE_MIN_DIST || Math.abs(dx) <= Math.abs(dy)) {
             return;
         }
+        suppressClick = true;
         switchStyle(dx < 0 ? 1 : -1);
     });
 
@@ -532,13 +548,13 @@
         if (audioCtx.state === "suspended") audioCtx.resume();
     }
 
-    function beep(freq, duration, delay) {
+    function beep(freq, duration, delay, type) {
         ensureAudio();
         if (!audioCtx) return;
         var t = audioCtx.currentTime + (delay || 0);
         var osc = audioCtx.createOscillator();
         var gain = audioCtx.createGain();
-        osc.type = "sine";
+        osc.type = type || "sine";
         osc.frequency.setValueAtTime(freq, t);
         gain.gain.setValueAtTime(0.0001, t);
         gain.gain.exponentialRampToValueAtTime(0.3, t + 0.012);
@@ -547,6 +563,147 @@
         gain.connect(audioCtx.destination);
         osc.start(t);
         osc.stop(t + duration + 0.03);
+    }
+
+    // ---------- 主题特色音效 ----------
+    // 各主题在时间数字变化（每秒）时播放仿真音效，与主题风格匹配。
+    var soundEnabled = true;
+    var soundSwitch = document.getElementById("soundSwitch");
+    var lastTickSecond = -1;
+    var tickToggle = false;
+
+    // 白噪声缓冲：用于合成仿真打击/摩擦类音效（滴答、翻页、机械声）
+    var noiseBuffer = null;
+
+    function ensureNoiseBuffer() {
+        if (noiseBuffer || !audioCtx) return;
+        var len = Math.floor(audioCtx.sampleRate * 0.3);
+        noiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+        var data = noiseBuffer.getChannelData(0);
+        for (var i = 0; i < len; i++) {
+            data[i] = Math.random() * 2 - 1;
+        }
+    }
+
+    // 短促的滤波噪声“咔哒/摩擦”声
+    function noiseClick(t, freq, duration, q, level) {
+        ensureNoiseBuffer();
+        if (!noiseBuffer) return;
+        var src = audioCtx.createBufferSource();
+        src.buffer = noiseBuffer;
+        var filter = audioCtx.createBiquadFilter();
+        filter.type = "bandpass";
+        filter.frequency.value = freq;
+        filter.Q.value = q || 4;
+        var gain = audioCtx.createGain();
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(level || 0.4, t + 0.004);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(audioCtx.destination);
+        src.start(t);
+        src.stop(t + duration + 0.05);
+    }
+
+    // 滤波噪声扫频：模拟“唰”的翻页/掠过声
+    function noiseSweep(t, startFreq, endFreq, duration, q, level) {
+        ensureNoiseBuffer();
+        if (!noiseBuffer) return;
+        var src = audioCtx.createBufferSource();
+        src.buffer = noiseBuffer;
+        var filter = audioCtx.createBiquadFilter();
+        filter.type = "bandpass";
+        filter.Q.value = q || 2;
+        filter.frequency.setValueAtTime(startFreq, t);
+        filter.frequency.exponentialRampToValueAtTime(endFreq, t + duration);
+        var gain = audioCtx.createGain();
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(level || 0.4, t + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(audioCtx.destination);
+        src.start(t);
+        src.stop(t + duration + 0.05);
+    }
+
+    // 短促的共振“叮”声
+    function ping(t, freq, duration, level) {
+        var osc = audioCtx.createOscillator();
+        var gain = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(level || 0.25, t + 0.003);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(t);
+        osc.stop(t + duration + 0.03);
+    }
+
+    // 可爱“嘟嘟”音：短促圆润的正弦“嘟”声，用于卡通主题
+    function toot(t, freq, duration, level) {
+        var osc = audioCtx.createOscillator();
+        var gain = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(level || 0.3, t + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(t);
+        osc.stop(t + duration + 0.03);
+    }
+
+    // 是否有工具面板（计时器/秒表/闹钟/闹钟响铃）处于打开状态
+    function isAnyToolOpen() {
+        return !!document.querySelector(".tool.is-open");
+    }
+
+    function playThemeSound(name) {
+        if (!soundEnabled) return;
+        ensureAudio();
+        ensureNoiseBuffer();
+        if (!audioCtx) return;
+        var t = audioCtx.currentTime;
+        if (name === "minimal") {
+            // 简约：仿真机械钟“滴答”声（滴/答交替）
+            tickToggle = !tickToggle;
+            var tickFreq = tickToggle ? 3600 : 2400;
+            var tickPing = tickToggle ? 5200 : 3400;
+            noiseClick(t, tickFreq, 0.02, 8, 0.5);
+            ping(t, tickPing, 0.03, 0.2);
+        } else if (name === "flip") {
+            // 翻页：纸张翻动的“唰”声
+            noiseSweep(t, 3200, 1400, 0.06, 2, 0.4);
+            noiseClick(t + 0.04, 1800, 0.03, 3, 0.3);
+        } else if (name === "cartoon") {
+            // 卡通：可爱的“嘟嘟”双音（两次轻柔上扬的嘟声）
+            toot(t, 430, 0.1, 0.28);
+            toot(t + 0.11, 540, 0.12, 0.28);
+        } else if (name === "digital") {
+            // 数字：电子数码蜂鸣
+            beep(1350, 0.05, 0, "square");
+        } else if (name === "retro") {
+            // 复古：老式翻牌钟机械“咔哒”声
+            noiseClick(t, 800, 0.025, 4, 0.45);
+            ping(t, 480, 0.05, 0.25);
+        }
+    }
+
+    if (soundSwitch) {
+        soundSwitch.addEventListener("click", function () {
+            ensureAudio();
+            soundEnabled = !soundEnabled;
+            soundSwitch.classList.toggle("is-on", soundEnabled);
+            soundSwitch.setAttribute("aria-checked", soundEnabled ? "true" : "false");
+            if (soundEnabled) {
+                playThemeSound(document.body.getAttribute("data-style"));
+            }
+        });
     }
 
     // ---------- 工具面板开关 ----------
@@ -848,6 +1005,7 @@
     var timerEndAt = 0;
     var timerInterval = null;
     var timerAlarmLoop = null;
+    var lastTimerSecond = -1;
 
     function renderTimer() {
         timerToggle.textContent = timerDoneFlag ? "停止" : (timerRunning ? "暂停" : "开始");
@@ -894,6 +1052,12 @@
             timerFinished();
             return;
         }
+        if (left !== lastTimerSecond) {
+            lastTimerSecond = left;
+            if (timerTool.classList.contains("is-open")) {
+                playThemeSound(document.body.getAttribute("data-style"));
+            }
+        }
         timerRemaining = left;
         renderTimer();
     }
@@ -908,6 +1072,7 @@
         stopTimerAlarm();
         timerEndAt = Date.now() + timerRemaining * 1000;
         timerRunning = true;
+        lastTimerSecond = -1;
         window.clearInterval(timerInterval);
         timerInterval = window.setInterval(timerTick, 200);
         renderTimer();
@@ -1003,6 +1168,7 @@
     var swElapsed = 0;
     var swStartAt = 0;
     var swInterval = null;
+    var lastSwSecond = -1;
 
     function fmtStopwatch(ms) {
         return pad(Math.floor(ms / 60000)) + ":" +
@@ -1023,9 +1189,17 @@
         ensureAudio();
         swStartAt = Date.now() - swElapsed;
         swRunning = true;
+        lastSwSecond = -1;
         window.clearInterval(swInterval);
         swInterval = window.setInterval(function () {
             swElapsed = Date.now() - swStartAt;
+            var sec = Math.floor(swElapsed / 1000);
+            if (sec !== lastSwSecond) {
+                lastSwSecond = sec;
+                if (stopwatchTool.classList.contains("is-open")) {
+                    playThemeSound(document.body.getAttribute("data-style"));
+                }
+            }
             renderStopwatch();
         }, 33);
         renderStopwatch();
@@ -1170,8 +1344,14 @@
         var startX = 0;
         var startY = 0;
         var active = false;
+        var suppressClick = false;
 
         tool.addEventListener("click", function (e) {
+            // 滑动切换主题后补发的 click 不参与双击检测
+            if (suppressClick) {
+                suppressClick = false;
+                return;
+            }
             // 点击交互控件（按钮、开关、时间字段）时不参与双击检测
             if (e.target.closest("button, .tc-field")) return;
             if (menu.classList.contains("is-open")) {
@@ -1188,7 +1368,11 @@
         });
 
         tool.addEventListener("pointerdown", function (e) {
-            if (e.target.closest(".tc-field")) return;
+            suppressClick = false;
+            // 排除按钮与时间字段：这两类控件有各自的点击/拖动处理，
+            // 若对它们调用 setPointerCapture 会劫持 pointerup/click 的目标，
+            // 导致按钮的 click 事件丢失（如“重置/开始/计次/开关”点击无反应）。
+            if (e.target.closest("button, .tc-field")) return;
             if (menu.classList.contains("is-open")) return;
             if (e.pointerType === "mouse" && e.button !== 0) return;
             startX = e.clientX;
@@ -1206,6 +1390,7 @@
             var dx = e.clientX - startX;
             var dy = e.clientY - startY;
             if (Math.abs(dx) < SWIPE_MIN_DIST || Math.abs(dx) <= Math.abs(dy)) return;
+            suppressClick = true;
             switchStyle(dx < 0 ? 1 : -1);
         });
 
