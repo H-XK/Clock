@@ -633,7 +633,7 @@ body[data-style="retro"] {
     right: 0;
     height: 100%;
     width: min(340px, 82vw);
-    z-index: 30;
+    z-index: 50;
     display: flex;
     flex-direction: column;
     background: rgba(16, 18, 24, 0.66);
@@ -756,6 +756,379 @@ body[data-style="retro"] {
 
 .menu__reset:hover {
     background: rgba(255, 255, 255, 0.12);
+}
+
+/* ---------- 工具面板 ---------- */
+
+.menu__tools {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.tool-btn {
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.04);
+    color: #d3d6dc;
+    padding: 12px 14px;
+    border-radius: 12px;
+    font-size: 14px;
+    font-family: inherit;
+    letter-spacing: 0.1em;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.2s, color 0.2s;
+}
+
+.tool-btn:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: #ffffff;
+}
+
+.tool {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    /* 继承 body 的主题背景与前景色，使翻页/卡通等样式在工具页面同样生效 */
+    background: inherit;
+    color: inherit;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.25s ease, visibility 0.25s ease;
+}
+
+.tool.is-open {
+    opacity: 1;
+    visibility: visible;
+}
+
+#alarmRing {
+    z-index: 60;
+}
+
+.tool__header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 20px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.tool__back {
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.06);
+    color: inherit;
+    padding: 8px 16px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.tool__back:hover {
+    background: rgba(255, 255, 255, 0.12);
+}
+
+.tool__title {
+    font-size: 16px;
+    letter-spacing: 0.2em;
+    font-weight: 500;
+}
+
+.tool__content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 26px;
+    padding: 24px 20px 40px;
+    overflow-y: auto;
+}
+
+.tool__content--ring {
+    gap: 18px;
+}
+
+.tool-display {
+    font-size: calc(min(17vw, 15vh) * var(--scale));
+    font-weight: 200;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.04em;
+    line-height: 1;
+}
+
+.tool-display.is-done {
+    animation: ring-flash 0.6s ease-in-out infinite;
+}
+
+@keyframes ring-flash {
+    0%,
+    100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.35;
+    }
+}
+
+/* 主题化时间组件：同一时间在不同主题下以不同风格渲染（简约/翻页/卡通/数字/复古）。
+   每种主题各渲染一份视图，由 body[data-style] 决定显示哪一个。 */
+.tc {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: calc(min(24vh, 22vw) * var(--scale));
+}
+
+.tc-view {
+    display: none;
+    align-items: center;
+    justify-content: center;
+}
+
+body[data-style="minimal"] .tc-view--minimal,
+body[data-style="flip"] .tc-view--flip,
+body[data-style="cartoon"] .tc-view--cartoon,
+body[data-style="digital"] .tc-view--digital,
+body[data-style="retro"] .tc-view--retro {
+    display: flex;
+}
+
+/* 时间字段：时/分/秒各自一组数字；可编辑时支持上下拖动或滚动调整数值 */
+.tc-field {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+}
+
+.tc.is-editable .tc-field {
+    cursor: ns-resize;
+    touch-action: none;
+}
+
+.tc.is-locked .tc-field {
+    pointer-events: none;
+    cursor: default;
+}
+
+.tc.is-locked {
+    opacity: 0.55;
+}
+
+.tc.is-done {
+    animation: ring-flash 0.6s ease-in-out infinite;
+}
+
+/* 简约主题：大号浅色数字 */
+.tc-view--minimal {
+    gap: calc(min(1.6vw, 2vh));
+}
+
+.tc-view--minimal .tc-field {
+    gap: 0.04em;
+}
+
+.tc-min-digit {
+    font-size: calc(min(17vw, 15vh) * var(--scale));
+    font-weight: 200;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.04em;
+    line-height: 1;
+    color: inherit;
+}
+
+.tc-sep {
+    font-size: calc(min(17vw, 15vh) * var(--scale));
+    font-weight: 200;
+    line-height: 1;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+
+/* 翻页主题：复用主时钟翻页卡片 */
+.tc-view--flip {
+    --card-h: calc(min(18vh, 15vw) * var(--scale));
+    gap: min(1vw, 1.2vh);
+}
+
+.tc-view--flip .tc-field {
+    gap: min(0.5vw, 0.7vh);
+}
+
+/* 复古主题：复用翻页卡片，配色走 flip-clock--retro */
+.tc-view--retro {
+    --card-h: calc(min(18vh, 15vw) * var(--scale));
+    gap: min(1vw, 1.2vh);
+}
+
+.tc-view--retro .tc-field {
+    gap: min(0.5vw, 0.7vh);
+}
+
+/* 卡通主题 */
+.tc-view--cartoon {
+    --size: calc(min(13vh, 12vw) * var(--scale));
+    gap: min(1vw, 1.4vh);
+}
+
+.tc-view--cartoon .tc-field {
+    gap: min(0.4vw, 0.5vh);
+}
+
+/* 数字主题（七段数码管） */
+.tc-view--digital {
+    --h: calc(min(20vh, 18vw) * var(--scale));
+    gap: min(1vw, 1.4vh);
+}
+
+.tc-view--digital .tc-field {
+    gap: min(0.4vw, 0.5vh);
+}
+
+/* 秒表百分秒前的小数点 */
+.tc-sep--dot {
+    font-size: calc(min(12vw, 11vh) * var(--scale));
+    line-height: 1;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.chips {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+}
+
+.chip {
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: transparent;
+    color: inherit;
+    padding: 8px 16px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.chip:hover {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.tool-controls {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px;
+}
+
+.btn {
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    color: inherit;
+    padding: 12px 22px;
+    border-radius: 999px;
+    font-size: 15px;
+    font-family: inherit;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.btn:hover {
+    background: rgba(255, 255, 255, 0.12);
+}
+
+.btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.btn--primary {
+    background: var(--accent);
+    color: #06202c;
+    border-color: transparent;
+    font-weight: 600;
+}
+
+.btn--primary:hover {
+    background: #a5e3ff;
+}
+
+.lap-list {
+    list-style: none;
+    width: min(420px, 86vw);
+    max-height: 28vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.lap-item {
+    display: flex;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.05);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+}
+
+.alarm-toggle {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.alarm-state {
+    font-size: 14px;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+}
+
+.switch {
+    position: relative;
+    width: 56px;
+    height: 30px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.1);
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.switch::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #ffffff;
+    transition: transform 0.2s;
+}
+
+.switch.is-on {
+    background: var(--accent);
+    border-color: transparent;
+}
+
+.switch.is-on::after {
+    transform: translateX(26px);
+}
+
+.ring-label {
+    font-size: 14px;
+    letter-spacing: 0.3em;
+    color: var(--muted);
 }
 
 /* ---------- 动画 ---------- */

@@ -522,6 +522,700 @@
         syncColorsToStyle(document.body.getAttribute("data-style"));
     });
 
+    // ---------- 音效（Web Audio 合成提示音，无需音频文件） ----------
+    var audioCtx = null;
+
+    function ensureAudio() {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        if (!audioCtx) audioCtx = new AC();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+    }
+
+    function beep(freq, duration, delay) {
+        ensureAudio();
+        if (!audioCtx) return;
+        var t = audioCtx.currentTime + (delay || 0);
+        var osc = audioCtx.createOscillator();
+        var gain = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, t);
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(0.3, t + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(t);
+        osc.stop(t + duration + 0.03);
+    }
+
+    // ---------- 工具面板开关 ----------
+    var toolBtns = document.querySelectorAll("[data-tool]");
+    var closeToolBtns = document.querySelectorAll("[data-close-tool]");
+
+    function openTool(name) {
+        ensureAudio();
+        closeMenu();
+        // 先关闭当前已打开的工具（含响铃），确保新工具能正确显示
+        closeTool();
+        var tool = document.getElementById(name + "Tool");
+        if (tool) {
+            tool.classList.add("is-open");
+            tool.setAttribute("aria-hidden", "false");
+        }
+        if (name === "timer") renderTimer();
+        if (name === "stopwatch") renderStopwatch();
+        if (name === "alarm") renderAlarm();
+    }
+
+    function closeTool() {
+        var open = document.querySelectorAll(".tool.is-open");
+        for (var i = 0; i < open.length; i++) {
+            open[i].classList.remove("is-open");
+            open[i].setAttribute("aria-hidden", "true");
+        }
+    }
+
+    for (var ti = 0; ti < toolBtns.length; ti++) {
+        toolBtns[ti].addEventListener("click", function () {
+            openTool(this.getAttribute("data-tool"));
+        });
+    }
+
+    for (var bi = 0; bi < closeToolBtns.length; bi++) {
+        closeToolBtns[bi].addEventListener("click", closeTool);
+    }
+
+    // ---------- 主题化时间组件（计时器/秒表/闹钟的时间显示与设置） ----------
+    // 每个时间字段（时/分/秒/百分秒）在五种主题下各渲染一份视图，由 CSS 的
+    // body[data-style] 决定当前显示哪一份；上下拖动或滚动可调整数值。
+    var TC_THEMES = ["minimal", "flip", "cartoon", "digital", "retro"];
+
+    function makeTcDigit(theme, digitIndex) {
+        if (theme === "minimal") {
+            var m = document.createElement("span");
+            m.className = "tc-min-digit";
+            return m;
+        }
+        if (theme === "flip" || theme === "retro") {
+            return createFlipCard();
+        }
+        if (theme === "cartoon") {
+            var c = document.createElement("span");
+            c.className = "cartoon-digit c" + (digitIndex % 6);
+            return c;
+        }
+        // digital：七段数码管
+        var coords = [
+            [16, 0, 68, 16], [84, 16, 16, 66], [84, 98, 16, 66],
+            [16, 164, 68, 16], [0, 98, 16, 66], [0, 16, 16, 66], [16, 82, 68, 16]
+        ];
+        var svg = document.createElementNS(NS, "svg");
+        svg.setAttribute("viewBox", "0 0 100 180");
+        svg.setAttribute("class", "seg-digit");
+        svg.setAttribute("aria-hidden", "true");
+        var rects = [];
+        for (var i = 0; i < 7; i++) {
+            var r = document.createElementNS(NS, "rect");
+            r.setAttribute("x", coords[i][0]);
+            r.setAttribute("y", coords[i][1]);
+            r.setAttribute("width", coords[i][2]);
+            r.setAttribute("height", coords[i][3]);
+            r.setAttribute("rx", "4");
+            r.classList.add("seg");
+            svg.appendChild(r);
+            rects.push(r);
+        }
+        return { svg: svg, rects: rects };
+    }
+
+    function makeTcSep(theme, sep) {
+        if (theme === "minimal") {
+            var s = document.createElement("span");
+            s.className = "tc-sep";
+            s.textContent = sep;
+            return s;
+        }
+        if (sep === ".") {
+            var dot = document.createElement("span");
+            dot.className = "tc-sep--dot";
+            dot.textContent = ".";
+            return dot;
+        }
+        if (theme === "flip" || theme === "retro") {
+            var fc = document.createElement("div");
+            fc.className = "flip-colon";
+            return fc;
+        }
+        if (theme === "cartoon") {
+            var cc = document.createElement("span");
+            cc.className = "cartoon-colon";
+            return cc;
+        }
+        var sc = document.createElement("div");
+        sc.className = "seg-colon";
+        return sc;
+    }
+
+    function buildToolClock(container, fields, editable, onChange) {
+        // fields: [{ key, count, len, sep }]
+        var values = {};
+        var fieldInfo = {};
+        var views = {};
+        var digitCursor = 0;
+
+        fields.forEach(function (f) {
+            values[f.key] = 0;
+            fieldInfo[f.key] = f;
+        });
+
+        TC_THEMES.forEach(function (theme) {
+            var view = document.createElement("div");
+            view.className = "tc-view tc-view--" + theme;
+            if (theme === "retro") view.classList.add("flip-clock--retro");
+            var fmap = {};
+            fields.forEach(function (f, fi) {
+                if (fi > 0) {
+                    view.appendChild(makeTcSep(theme, f.sep));
+                }
+                var fieldEl = document.createElement("div");
+                fieldEl.className = "tc-field";
+                fieldEl.setAttribute("data-key", f.key);
+                var digits = [];
+                for (var i = 0; i < f.len; i++) {
+                    var d = makeTcDigit(theme, digitCursor);
+                    digitCursor++;
+                    digits.push(d);
+                    fieldEl.appendChild(d.svg || d.root || d);
+                }
+                view.appendChild(fieldEl);
+                fmap[f.key] = { el: fieldEl, digits: digits };
+            });
+            views[theme] = fmap;
+            container.appendChild(view);
+        });
+
+        function render() {
+            TC_THEMES.forEach(function (theme) {
+                var fmap = views[theme];
+                fields.forEach(function (f) {
+                    var str = pad(values[f.key], f.len);
+                    var digits = fmap[f.key].digits;
+                    for (var i = 0; i < digits.length; i++) {
+                        var ch = str.charAt(i);
+                        var d = digits[i];
+                        if (theme === "flip" || theme === "retro") {
+                            d.setValue(ch);
+                        } else if (theme === "digital") {
+                            setSeg(d, ch);
+                        } else {
+                            if (d.textContent !== ch) {
+                                d.textContent = ch;
+                                if (theme === "cartoon") {
+                                    d.classList.remove("pop");
+                                    void d.offsetWidth;
+                                    d.classList.add("pop");
+                                }
+                            }
+                        }
+                    }
+                });
+            });
+        }
+
+        function clamp(key, v) {
+            var f = fieldInfo[key];
+            if (v < 0) v = 0;
+            if (v >= f.count) v = f.count - 1;
+            return v;
+        }
+
+        function set(key, v) {
+            v = clamp(key, v);
+            if (values[key] !== v) {
+                values[key] = v;
+                render();
+                return true;
+            }
+            return false;
+        }
+
+        function setValues(obj) {
+            var changed = false;
+            fields.forEach(function (f) {
+                if (obj[f.key] !== undefined) {
+                    var v = clamp(f.key, obj[f.key]);
+                    if (values[f.key] !== v) {
+                        values[f.key] = v;
+                        changed = true;
+                    }
+                }
+            });
+            if (changed) render();
+        }
+
+        function setLocked(l) {
+            container.classList.toggle("is-locked", l);
+        }
+
+        // 交互：上下拖动或滚轮调整；同一字段在各主题视图各有一份，全部绑定
+        if (editable) {
+            container.classList.add("is-editable");
+            TC_THEMES.forEach(function (theme) {
+                var fmap = views[theme];
+                fields.forEach(function (f) {
+                    var fieldEl = fmap[f.key].el;
+                    var key = f.key;
+                    var startY = 0;
+                    var startVal = 0;
+                    var active = false;
+                    var moved = false;
+
+                    fieldEl.addEventListener("wheel", function (e) {
+                        if (container.classList.contains("is-locked")) return;
+                        e.preventDefault();
+                        var step = e.deltaY < 0 ? 1 : -1;
+                        if (set(key, values[key] + step) && onChange) {
+                            onChange(key, values[key]);
+                        }
+                    }, { passive: false });
+
+                    fieldEl.addEventListener("pointerdown", function (e) {
+                        if (container.classList.contains("is-locked")) return;
+                        if (e.pointerType === "mouse" && e.button !== 0) return;
+                        active = true;
+                        moved = false;
+                        startY = e.clientY;
+                        startVal = values[key];
+                        if (fieldEl.setPointerCapture) fieldEl.setPointerCapture(e.pointerId);
+                        e.preventDefault();
+                    });
+
+                    fieldEl.addEventListener("pointermove", function (e) {
+                        if (!active || container.classList.contains("is-locked")) return;
+                        var dy = startY - e.clientY;
+                        if (Math.abs(dy) > 5) moved = true;
+                        var v = startVal + Math.round(dy / 40);
+                        if (set(key, v) && onChange) {
+                            onChange(key, values[key]);
+                        }
+                    });
+
+                    fieldEl.addEventListener("pointerup", function (e) {
+                        if (!active) return;
+                        active = false;
+                        if (!moved) {
+                            if (set(key, values[key] + 1) && onChange) {
+                                onChange(key, values[key]);
+                            }
+                        }
+                        if (fieldEl.hasPointerCapture && fieldEl.hasPointerCapture(e.pointerId)) {
+                            fieldEl.releasePointerCapture(e.pointerId);
+                        }
+                    });
+
+                    fieldEl.addEventListener("pointercancel", function () {
+                        active = false;
+                    });
+                });
+            });
+        }
+
+        render();
+        return {
+            values: values,
+            set: set,
+            setValues: setValues,
+            render: render,
+            setLocked: setLocked
+        };
+    }
+
+    // ---------- 计时器 ----------
+    var timerTool = document.getElementById("timerTool");
+    var timerToggle = document.getElementById("timerToggle");
+    var timerReset = document.getElementById("timerReset");
+
+    var timerClockEl = document.getElementById("timerClock");
+    var timerClock;
+
+    var timerTotal = 300;   // 秒，默认 5 分钟
+    var timerRemaining = timerTotal;
+    var timerRunning = false;
+    var timerDoneFlag = false;
+    var timerEndAt = 0;
+    var timerInterval = null;
+    var timerAlarmLoop = null;
+
+    function renderTimer() {
+        timerToggle.textContent = timerDoneFlag ? "停止" : (timerRunning ? "暂停" : "开始");
+        timerClock.setLocked(timerRunning || timerDoneFlag);
+        // 运行中/结束时，数字跟随剩余时间（结束时归零）
+        if (timerRunning || timerDoneFlag) {
+            var h = timerDoneFlag ? 0 : Math.floor(timerRemaining / 3600);
+            var m = timerDoneFlag ? 0 : Math.floor((timerRemaining % 3600) / 60);
+            var s = timerDoneFlag ? 0 : timerRemaining % 60;
+            timerClock.setValues({ hour: h, minute: m, second: s });
+        }
+    }
+
+    function stopTimerAlarm() {
+        if (timerAlarmLoop) {
+            window.clearInterval(timerAlarmLoop);
+            timerAlarmLoop = null;
+        }
+    }
+
+    function timerFinished() {
+        timerRunning = false;
+        timerDoneFlag = true;
+        timerRemaining = 0;
+        window.clearInterval(timerInterval);
+        timerInterval = null;
+        renderTimer();
+        timerClockEl.classList.add("is-done");
+        if (!timerTool.classList.contains("is-open")) openTool("timer");
+        ensureAudio();
+        stopTimerAlarm();
+        function chime() {
+            beep(880, 0.16);
+            beep(1100, 0.16, 0.2);
+            beep(1320, 0.22, 0.4);
+        }
+        chime();
+        timerAlarmLoop = window.setInterval(chime, 1600);
+    }
+
+    function timerTick() {
+        var left = Math.round((timerEndAt - Date.now()) / 1000);
+        if (left <= 0) {
+            timerFinished();
+            return;
+        }
+        timerRemaining = left;
+        renderTimer();
+    }
+
+    function startTimer() {
+        ensureAudio();
+        if (timerRemaining <= 0) {
+            timerRemaining = timerTotal;
+        }
+        timerDoneFlag = false;
+        timerClockEl.classList.remove("is-done");
+        stopTimerAlarm();
+        timerEndAt = Date.now() + timerRemaining * 1000;
+        timerRunning = true;
+        window.clearInterval(timerInterval);
+        timerInterval = window.setInterval(timerTick, 200);
+        renderTimer();
+    }
+
+    function pauseTimer() {
+        timerRunning = false;
+        window.clearInterval(timerInterval);
+        timerInterval = null;
+        timerRemaining = Math.max(0, Math.round((timerEndAt - Date.now()) / 1000));
+        renderTimer();
+    }
+
+    function resetTimer() {
+        timerRunning = false;
+        timerDoneFlag = false;
+        window.clearInterval(timerInterval);
+        timerInterval = null;
+        stopTimerAlarm();
+        timerRemaining = timerTotal;
+        timerClockEl.classList.remove("is-done");
+        timerClock.setValues({
+            hour: Math.floor(timerTotal / 3600),
+            minute: Math.floor((timerTotal % 3600) / 60),
+            second: timerTotal % 60
+        });
+        renderTimer();
+    }
+
+    timerToggle.addEventListener("click", function () {
+        ensureAudio();
+        if (timerDoneFlag) resetTimer();
+        else if (timerRunning) pauseTimer();
+        else startTimer();
+    });
+
+    timerReset.addEventListener("click", function () {
+        ensureAudio();
+        resetTimer();
+    });
+
+    function syncTimerFromClock() {
+        timerTotal = timerClock.values.hour * 3600 + timerClock.values.minute * 60 + timerClock.values.second;
+        timerRemaining = timerTotal;
+        timerDoneFlag = false;
+        timerClockEl.classList.remove("is-done");
+        stopTimerAlarm();
+    }
+
+    timerClock = buildToolClock(timerClockEl, [
+        { key: "hour", count: 100, len: 2, sep: null },
+        { key: "minute", count: 60, len: 2, sep: ":" },
+        { key: "second", count: 60, len: 2, sep: ":" }
+    ], true, syncTimerFromClock);
+
+    function setTimerTotal(secs) {
+        if (timerRunning || timerDoneFlag) return;
+        timerClock.setValues({
+            hour: Math.floor(secs / 3600),
+            minute: Math.floor((secs % 3600) / 60),
+            second: secs % 60
+        });
+        timerTotal = secs;
+        timerRemaining = secs;
+        timerDoneFlag = false;
+        timerClockEl.classList.remove("is-done");
+        stopTimerAlarm();
+        renderTimer();
+    }
+
+    var timerPresetBtns = document.querySelectorAll("[data-timer-preset]");
+    for (var tp = 0; tp < timerPresetBtns.length; tp++) {
+        timerPresetBtns[tp].addEventListener("click", function () {
+            if (timerRunning || timerDoneFlag) return;
+            ensureAudio();
+            setTimerTotal(parseInt(this.getAttribute("data-timer-preset"), 10));
+        });
+    }
+
+    // 初始时间：00:05:00
+    setTimerTotal(300);
+
+    // ---------- 秒表 ----------
+    var stopwatchTool = document.getElementById("stopwatchTool");
+    var stopwatchClockEl = document.getElementById("stopwatchClock");
+    var stopwatchClock;
+    var stopwatchToggle = document.getElementById("stopwatchToggle");
+    var stopwatchLap = document.getElementById("stopwatchLap");
+    var stopwatchReset = document.getElementById("stopwatchReset");
+    var lapList = document.getElementById("lapList");
+
+    var swRunning = false;
+    var swElapsed = 0;
+    var swStartAt = 0;
+    var swInterval = null;
+
+    function fmtStopwatch(ms) {
+        return pad(Math.floor(ms / 60000)) + ":" +
+            pad(Math.floor((ms % 60000) / 1000)) + "." +
+            pad(Math.floor((ms % 1000) / 10));
+    }
+
+    function renderStopwatch() {
+        var m = Math.floor(swElapsed / 60000);
+        var s = Math.floor((swElapsed % 60000) / 1000);
+        var cs = Math.floor((swElapsed % 1000) / 10);
+        stopwatchClock.setValues({ minute: m, second: s, centi: cs });
+        stopwatchToggle.textContent = swRunning ? "停止" : "开始";
+        stopwatchLap.disabled = !swRunning;
+    }
+
+    function startStopwatch() {
+        ensureAudio();
+        swStartAt = Date.now() - swElapsed;
+        swRunning = true;
+        window.clearInterval(swInterval);
+        swInterval = window.setInterval(function () {
+            swElapsed = Date.now() - swStartAt;
+            renderStopwatch();
+        }, 33);
+        renderStopwatch();
+    }
+
+    function stopStopwatch() {
+        swRunning = false;
+        window.clearInterval(swInterval);
+        swInterval = null;
+        swElapsed = Date.now() - swStartAt;
+        renderStopwatch();
+    }
+
+    function resetStopwatch() {
+        stopStopwatch();
+        swElapsed = 0;
+        lapList.innerHTML = "";
+        renderStopwatch();
+    }
+
+    stopwatchClock = buildToolClock(stopwatchClockEl, [
+        { key: "minute", count: 100, len: 2, sep: null },
+        { key: "second", count: 60, len: 2, sep: ":" },
+        { key: "centi", count: 100, len: 2, sep: "." }
+    ], false, null);
+    renderStopwatch();
+
+    stopwatchToggle.addEventListener("click", function () {
+        ensureAudio();
+        if (swRunning) stopStopwatch();
+        else startStopwatch();
+    });
+
+    stopwatchLap.addEventListener("click", function () {
+        if (!swRunning) return;
+        ensureAudio();
+        var li = document.createElement("li");
+        li.className = "lap-item";
+        li.innerHTML = "<span>计次 " + (lapList.children.length + 1) + "</span><span>" + fmtStopwatch(swElapsed) + "</span>";
+        lapList.insertBefore(li, lapList.firstChild);
+    });
+
+    stopwatchReset.addEventListener("click", function () {
+        ensureAudio();
+        resetStopwatch();
+    });
+
+    // ---------- 闹钟 ----------
+    var alarmTool = document.getElementById("alarmTool");
+    var alarmSwitch = document.getElementById("alarmSwitch");
+    var alarmState = document.getElementById("alarmState");
+    var alarmRing = document.getElementById("alarmRing");
+    var alarmRingTime = document.getElementById("alarmRingTime");
+    var alarmDismiss = document.getElementById("alarmDismiss");
+
+    var alarmHour = 7;
+    var alarmMinute = 0;
+    var alarmEnabled = false;
+    var alarmLoop = null;
+    var lastAlarmKey = null;
+
+    function fmtAlarm() {
+        return pad(alarmHour) + ":" + pad(alarmMinute);
+    }
+
+    function renderAlarm() {
+        alarmSwitch.classList.toggle("is-on", alarmEnabled);
+        alarmSwitch.setAttribute("aria-checked", alarmEnabled ? "true" : "false");
+        alarmState.textContent = alarmEnabled ? "已启用" : "未启用";
+    }
+
+    function stopAlarmLoop() {
+        if (alarmLoop) {
+            window.clearInterval(alarmLoop);
+            alarmLoop = null;
+        }
+    }
+
+    function ringAlarm() {
+        ensureAudio();
+        alarmRingTime.textContent = fmtAlarm();
+        alarmRing.classList.add("is-open");
+        alarmRing.setAttribute("aria-hidden", "false");
+        stopAlarmLoop();
+        function ring() {
+            beep(880, 0.16);
+            beep(880, 0.16, 0.22);
+            beep(880, 0.16, 0.44);
+        }
+        ring();
+        alarmLoop = window.setInterval(ring, 1300);
+    }
+
+    function dismissAlarm() {
+        ensureAudio();
+        stopAlarmLoop();
+        alarmRing.classList.remove("is-open");
+        alarmRing.setAttribute("aria-hidden", "true");
+        alarmEnabled = false;
+        lastAlarmKey = null;
+        renderAlarm();
+    }
+
+    alarmSwitch.addEventListener("click", function () {
+        ensureAudio();
+        alarmEnabled = !alarmEnabled;
+        lastAlarmKey = null;
+        renderAlarm();
+    });
+
+    alarmDismiss.addEventListener("click", dismissAlarm);
+
+    var alarmClockEl = document.getElementById("alarmClock");
+
+    function syncAlarmFromClock() {
+        alarmHour = alarmClock.values.hour;
+        alarmMinute = alarmClock.values.minute;
+    }
+
+    var alarmClock = buildToolClock(alarmClockEl, [
+        { key: "hour", count: 24, len: 2, sep: null },
+        { key: "minute", count: 60, len: 2, sep: ":" }
+    ], true, syncAlarmFromClock);
+
+    // 初始时间：07:00
+    alarmClock.setValues({ hour: 7, minute: 0 });
+
+    // 每秒检测一次闹钟是否到点
+    window.setInterval(function () {
+        if (!alarmEnabled) return;
+        var now = new Date();
+        var key = now.getHours() + ":" + now.getMinutes();
+        if (now.getHours() === alarmHour && now.getMinutes() === alarmMinute && key !== lastAlarmKey) {
+            lastAlarmKey = key;
+            ringAlarm();
+        }
+    }, 1000);
+
+    // ---------- 工具面板手势：双击唤起菜单、左右滑动切换主题 ----------
+    function setupToolGestures(tool) {
+        var lastTap = 0;
+        var startX = 0;
+        var startY = 0;
+        var active = false;
+
+        tool.addEventListener("click", function (e) {
+            // 点击交互控件（按钮、开关、时间字段）时不参与双击检测
+            if (e.target.closest("button, .tc-field")) return;
+            if (menu.classList.contains("is-open")) {
+                closeMenu();
+                return;
+            }
+            var now = Date.now();
+            if (lastTap && now - lastTap < DOUBLE_TAP_MS) {
+                lastTap = 0;
+                openMenu();
+            } else {
+                lastTap = now;
+            }
+        });
+
+        tool.addEventListener("pointerdown", function (e) {
+            if (e.target.closest(".tc-field")) return;
+            if (menu.classList.contains("is-open")) return;
+            if (e.pointerType === "mouse" && e.button !== 0) return;
+            startX = e.clientX;
+            startY = e.clientY;
+            active = true;
+            if (tool.setPointerCapture) tool.setPointerCapture(e.pointerId);
+        });
+
+        tool.addEventListener("pointerup", function (e) {
+            if (!active || menu.classList.contains("is-open")) {
+                active = false;
+                return;
+            }
+            active = false;
+            var dx = e.clientX - startX;
+            var dy = e.clientY - startY;
+            if (Math.abs(dx) < SWIPE_MIN_DIST || Math.abs(dx) <= Math.abs(dy)) return;
+            switchStyle(dx < 0 ? 1 : -1);
+        });
+
+        tool.addEventListener("pointercancel", function () {
+            active = false;
+        });
+    }
+
+    setupToolGestures(timerTool);
+    setupToolGestures(stopwatchTool);
+    setupToolGestures(alarmTool);
+
     buildFlip();
     buildCartoon();
     buildSeg();

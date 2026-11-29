@@ -79,6 +79,14 @@
                 </div>
             </section>
             <section class="menu__section">
+                <span class="menu__label">工具</span>
+                <div class="menu__tools">
+                    <button class="tool-btn" data-tool="timer">计时器</button>
+                    <button class="tool-btn" data-tool="stopwatch">秒表</button>
+                    <button class="tool-btn" data-tool="alarm">闹钟</button>
+                </div>
+            </section>
+            <section class="menu__section">
                 <label class="menu__label" for="sizeRange">时间大小</label>
                 <div class="menu__range">
                     <input type="range" id="sizeRange" min="0.5" max="1.5" step="0.05" value="1">
@@ -103,6 +111,68 @@
             <button class="menu__reset" id="resetSettings">恢复默认</button>
         </div>
     </aside>
+
+    <!-- 计时器 -->
+    <div class="tool" id="timerTool" aria-hidden="true">
+        <header class="tool__header">
+            <button class="tool__back" data-close-tool>‹ 返回</button>
+            <span class="tool__title">计时器</span>
+        </header>
+        <div class="tool__content">
+            <div class="tc" id="timerClock"></div>
+            <div class="chips">
+                <button class="chip" data-timer-preset="60">1 分</button>
+                <button class="chip" data-timer-preset="300">5 分</button>
+                <button class="chip" data-timer-preset="600">10 分</button>
+                <button class="chip" data-timer-preset="1800">30 分</button>
+            </div>
+            <div class="tool-controls">
+                <button class="btn btn--primary" id="timerToggle">开始</button>
+                <button class="btn" id="timerReset">重置</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 秒表 -->
+    <div class="tool" id="stopwatchTool" aria-hidden="true">
+        <header class="tool__header">
+            <button class="tool__back" data-close-tool>‹ 返回</button>
+            <span class="tool__title">秒表</span>
+        </header>
+        <div class="tool__content">
+            <div class="tc" id="stopwatchClock"></div>
+            <div class="tool-controls">
+                <button class="btn btn--primary" id="stopwatchToggle">开始</button>
+                <button class="btn" id="stopwatchLap" disabled>计次</button>
+                <button class="btn" id="stopwatchReset">重置</button>
+            </div>
+            <ul class="lap-list" id="lapList"></ul>
+        </div>
+    </div>
+
+    <!-- 闹钟 -->
+    <div class="tool" id="alarmTool" aria-hidden="true">
+        <header class="tool__header">
+            <button class="tool__back" data-close-tool>‹ 返回</button>
+            <span class="tool__title">闹钟</span>
+        </header>
+        <div class="tool__content">
+            <div class="tc" id="alarmClock"></div>
+            <div class="alarm-toggle">
+                <span class="alarm-state" id="alarmState">未启用</span>
+                <button class="switch" id="alarmSwitch" role="switch" aria-checked="false" aria-label="启用闹钟"></button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 闹钟响铃 -->
+    <div class="tool" id="alarmRing" aria-hidden="true">
+        <div class="tool__content tool__content--ring">
+            <div class="ring-label">闹钟响铃</div>
+            <div class="tool-display" id="alarmRingTime">07:00</div>
+            <button class="btn btn--primary" id="alarmDismiss">停止</button>
+        </div>
+    </div>
 
     <script th:src="@{/js/clock.js}"></script>
 </body>
